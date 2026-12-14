@@ -22,28 +22,28 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "MIDI2Core",
-            url: "https://github.com/midi2kit/MIDI2Kit-SDK/releases/download/v1.0.18/MIDI2Core.xcframework.zip",
-            checksum: "8359e7c3d2bab7d249515a628577c4a991192eada76f7ebf9a3111f6dcacdefd"
+            url: "https://github.com/midi2kit/MIDI2Kit-SDK/releases/download/v1.0.20/MIDI2Core.xcframework.zip",
+            checksum: "3e6ac7cbe299401f534c02ad5d14f4a01fcbda2a79d23cf53d6c59fa5661f171"
         ),
         .binaryTarget(
             name: "MIDI2Transport",
-            url: "https://github.com/midi2kit/MIDI2Kit-SDK/releases/download/v1.0.18/MIDI2Transport.xcframework.zip",
-            checksum: "fef5e5ad7d6228269d1e08fdb1512fd820271b34f96ffec1e1a66f0e31281adb"
+            url: "https://github.com/midi2kit/MIDI2Kit-SDK/releases/download/v1.0.20/MIDI2Transport.xcframework.zip",
+            checksum: "aefcf053db771959a5512c6b61f2f6cca329486670cfb30fa1fcde4a0173b782"
         ),
         .binaryTarget(
             name: "MIDI2CI",
-            url: "https://github.com/midi2kit/MIDI2Kit-SDK/releases/download/v1.0.18/MIDI2CI.xcframework.zip",
-            checksum: "6d92d5044d75b9d0d3e1665c99a07ba37c5c20deb428c8ebece9814ca03faac8"
+            url: "https://github.com/midi2kit/MIDI2Kit-SDK/releases/download/v1.0.20/MIDI2CI.xcframework.zip",
+            checksum: "787be78881fccd5b1b60cc3f766111efb2dd798ab6de818a967c72b207e52873"
         ),
         .binaryTarget(
             name: "MIDI2PE",
-            url: "https://github.com/midi2kit/MIDI2Kit-SDK/releases/download/v1.0.18/MIDI2PE.xcframework.zip",
-            checksum: "9e1670e69359e2c4fdc39d1021b499d620bb281308e07b87e1cd992a6f10680a"
+            url: "https://github.com/midi2kit/MIDI2Kit-SDK/releases/download/v1.0.20/MIDI2PE.xcframework.zip",
+            checksum: "92ab6896ee57d61de594573c3042a38a99aef8083a3fe10de0d84cae3a046d2e"
         ),
         .binaryTarget(
             name: "MIDI2Kit",
-            url: "https://github.com/midi2kit/MIDI2Kit-SDK/releases/download/v1.0.18/MIDI2Kit.xcframework.zip",
-            checksum: "bf823830a25f35f3816db7ffeed8aed300c082f2e2c98a4c0c194f5b2ff32d2f"
+            url: "https://github.com/midi2kit/MIDI2Kit-SDK/releases/download/v1.0.20/MIDI2Kit.xcframework.zip",
+            checksum: "f67e1350456ff686eaad9d7c33097d1e43659c4245ef907cab1c5f159073c3ba"
         )
     ]
 )
