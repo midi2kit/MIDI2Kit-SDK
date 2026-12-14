@@ -4,90 +4,93 @@ on:
   repository_dispatch:
     types: [update-package]
 
+permissions:
+  contents: write
+
+concurrency:
+  group: update-package
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.event.client_payload.version }}
+      CHECKSUMS: ${{ toJSON(github.event.client_payload.checksums) }}
     steps:
       - uses: actions/checkout@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: main
+          fetch-depth: 0
 
-      - name: Extract payload
-        id: payload
+      - name: Validate payload
         run: |
-          VERSION="${{ github.event.client_payload.version }}"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          # Strip leading 'v' for semver
-          SEMVER="${VERSION#v}"
-          echo "semver=${SEMVER}" >> "$GITHUB_OUTPUT"
-          echo "Version: ${VERSION} (semver: ${SEMVER})"
+          if ! [[ "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "ERROR: invalid version '${VERSION}'" >&2
+            exit 1
+          fi
+          echo "SEMVER=${VERSION#v}" >> "$GITHUB_ENV"
 
       - name: Update Package.swift URLs
         run: |
-          VERSION="${{ steps.payload.outputs.version }}"
-          # Update all release download URLs to the new version
-          sed -i "s|releases/download/v[0-9.]*[0-9]/|releases/download/${VERSION}/|g" Package.swift
-          echo "Updated URLs to ${VERSION}"
+          sed -i -E "s|releases/download/v[0-9]+\.[0-9]+\.[0-9]+/|releases/download/${VERSION}/|g" Package.swift
 
       - name: Update Package.swift checksums
         run: |
-          CHECKSUMS='${{ toJSON(github.event.client_payload.checksums) }}'
           for MODULE in MIDI2Core MIDI2Transport MIDI2CI MIDI2PE MIDI2Kit; do
-            CHECKSUM=$(echo "${CHECKSUMS}" | jq -r ".${MODULE}")
-            if [ "${CHECKSUM}" != "null" ] && [ -n "${CHECKSUM}" ]; then
-              # Match the checksum line following the module's binaryTarget name
-              sed -i "/${MODULE}.xcframework.zip/,/checksum:/{s/checksum: \"[a-f0-9]*\"/checksum: \"${CHECKSUM}\"/}" Package.swift
-              echo "Updated ${MODULE} checksum: ${CHECKSUM}"
-            else
-              echo "WARNING: No checksum found for ${MODULE}"
+            CHECKSUM=$(jq -r --arg m "${MODULE}" '.[$m] // empty' <<< "${CHECKSUMS}")
+            if ! [[ "${CHECKSUM}" =~ ^[a-f0-9]{64}$ ]]; then
+              echo "ERROR: missing or invalid checksum for ${MODULE}" >&2
+              exit 1
             fi
+            # Replace the checksum line that follows this module's zip URL
+            sed -i "\|/${MODULE}.xcframework.zip\"|,/checksum:/ s/checksum: \"[a-f0-9]*\"/checksum: \"${CHECKSUM}\"/" Package.swift
+            echo "Updated ${MODULE} checksum: ${CHECKSUM}"
           done
 
       - name: Verify Package.swift
         run: |
-          VERSION="${{ steps.payload.outputs.version }}"
-          echo "=== Updated Package.swift ==="
           cat Package.swift
-          echo ""
-          # Verify all URLs point to the new version
-          EXPECTED_COUNT=5
-          ACTUAL_COUNT=$(grep -c "releases/download/${VERSION}/" Package.swift || true)
-          if [ "${ACTUAL_COUNT}" -ne "${EXPECTED_COUNT}" ]; then
-            echo "ERROR: Expected ${EXPECTED_COUNT} URLs with ${VERSION}, found ${ACTUAL_COUNT}"
+          URLS=$(grep -c "releases/download/${VERSION}/" Package.swift || true)
+          if [ "${URLS}" -ne 5 ]; then
+            echo "ERROR: expected 5 URLs for ${VERSION}, found ${URLS}" >&2
             exit 1
           fi
-          echo "OK: All ${EXPECTED_COUNT} URLs updated to ${VERSION}"
+          for MODULE in MIDI2Core MIDI2Transport MIDI2CI MIDI2PE MIDI2Kit; do
+            CHECKSUM=$(jq -r --arg m "${MODULE}" '.[$m]' <<< "${CHECKSUMS}")
+            grep -q "checksum: \"${CHECKSUM}\"" Package.swift || { echo "ERROR: ${MODULE} checksum not applied" >&2; exit 1; }
+          done
+          echo "OK: Package.swift points to ${VERSION}"
 
       - name: Update CHANGELOG.md
         run: |
-          VERSION="${{ steps.payload.outputs.version }}"
-          SEMVER="${{ steps.payload.outputs.semver }}"
-          DATE=$(date +%Y-%m-%d)
-
-          if [ -f CHANGELOG.md ]; then
-            # Prepend new entry after the first heading
-            sed -i "/^# /a\\
-\\
-## [${SEMVER}] - ${DATE}\\
-\\
-- Updated to MIDI2Kit ${VERSION}\\
-" CHANGELOG.md
-          else
-            cat > CHANGELOG.md << EOF
-# Changelog
-
-## [${SEMVER}] - ${DATE}
-
-- Updated to MIDI2Kit ${VERSION}
-EOF
+          if grep -q "^## \[${SEMVER}\]" CHANGELOG.md; then
+            echo "CHANGELOG already has ${SEMVER}"
+            exit 0
           fi
-          echo "Updated CHANGELOG.md"
+          DATE=$(date -u +%Y-%m-%d) awk '
+            { print }
+            !done && /^## \[Unreleased\]/ {
+              print ""
+              print "## [" ENVIRON["SEMVER"] "] - " ENVIRON["DATE"]
+              print ""
+              print "- Updated binaries to MIDI2Kit " ENVIRON["VERSION"]
+              done = 1
+            }
+          ' CHANGELOG.md > CHANGELOG.new
+          mv CHANGELOG.new CHANGELOG.md
 
-      - name: Commit and push
+      - name: Commit, push and move release tag
         run: |
-          VERSION="${{ steps.payload.outputs.version }}"
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Package.swift CHANGELOG.md
-          git commit -m "Update to MIDI2Kit ${VERSION}"
-          git push
+          if ! git diff --cached --quiet; then
+            git commit -m "Update to MIDI2Kit ${VERSION}"
+            git push origin HEAD:main
+          fi
+          # gh release create tags the commit before this update; point the tag
+          # at the commit whose Package.swift references this release's binaries.
+          git tag -f "${VERSION}" HEAD
+          git push --force origin "refs/tags/${VERSION}"
+          echo "Tag ${VERSION} -> $(git rev-parse --short HEAD)"
